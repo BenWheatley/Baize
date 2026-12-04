@@ -1,13 +1,24 @@
-/* The C solvers of baize.html, as one WebAssembly module: core.h is the search, forty.h and spider.h are the rules.
+/* The C solvers of baize.html, as one WebAssembly module: core.h is the search; forty.h, spider.h, onecard.h (Beleaguered Castle and
+   Baker's Dozen) and accordion.h are the rules.
    The caller writes a position to `image`, calls solve(game, nodes), and reads `path` (see core.h). */
 
 #include "core.h"
 #include "forty.h"
 #include "spider.h"
+#include "onecard.h"
+#include "accordion.h"
 
-enum { FORTY = 0, SPIDER = 1 };
+enum { FORTY = 0, SPIDER = 1, CASTLE = 2, BAKERS = 3, ACCORDION = 4 };
 
-static const Rules *rules_of(int game) { return game == SPIDER ? &spider_rules : &forty_rules; }
+static const Rules *rules_of(int game) {
+  switch (game) {
+    case SPIDER: return &spider_rules;
+    case CASTLE: return &castle_rules;
+    case BAKERS: return &bakers_rules;
+    case ACCORDION: return &accordion_rules;
+    default: return &forty_rules;
+  }
+}
 
 int image_address(void) { return (int)(long)image; }
 int path_address(void) { return (int)(long)path; }

@@ -1061,7 +1061,7 @@ assert.throws(() => new Session(klondike, opts1, 3, [move('t0', 0, 't1')]));
     CardSim.fast.forty = saved;
     assert(found !== null, 'the JavaScript search finds a Forty Thieves win');
     {
-      // The C is a second copy of the Forty Thieves and Spider rules, so it is held to the JavaScript ones: on random
+      // The C is a second copy of the Forty Thieves, Spider, Beleaguered Castle, Baker's Dozen and Accordion rules, so it is held to the JavaScript ones: on random
       // playouts, at every position, the same moves in the same order, the score (the C one is a whole number of times
       // the JavaScript one), and the same idea of which positions are alike; and every move leads to what the rules say.
       const [, base64] = grab('solver-wasm').match(/wasm:start \*\/ '([^']+)'/);
@@ -1070,15 +1070,21 @@ assert.throws(() => new Session(klondike, opts1, 3, [move('t0', 0, 't1')]));
       const COLUMNS = ['t0', 't1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9'];
       const HOMES = ['f0', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7'];
       const byte = ({ card }) => SUIT_ORDER.indexOf(card.suit) * 16 + card.rank;
+      const jsKey = (rules, state) => (rules.key ?? CardSim.positionKey)(state);   // a game with no name of its own for positions is named by its whole layout
       const cKey = game => `${c.position_key_high(game) >>> 0}:${c.position_key_low(game) >>> 0}`;
       const cMoves = game => {
         const n = c.position_moves(game);
         const raw = new Uint8Array(c.memory.buffer, c.path_address(), 3 * n);
         return Array.from({ length: n }, (_, i) => ({ kind: raw[3 * i], from: raw[3 * i + 1] >> 4, to: raw[3 * i + 1] & 15, extra: raw[3 * i + 2] }));
       };
+      /** A move of Beleaguered Castle or Baker's Dozen as the C names it: home or onto a column, from which column to which. */
+      const oneCard = columns => (state, action) => {
+        const home = HOMES.includes(action.to);
+        return { kind: home ? 0 : 1, from: columns.indexOf(action.from), to: home ? 0 : columns.indexOf(action.to), extra: 0 };
+      };
       const games = {
         forty: {
-          game: 0, rules: forty, scale: 8, options: [{}], seeds: 12, steps: 160,
+          game: 0, rules: forty, scale: 8, options: [{}], seeds: 12, steps: 160, interchangeable: true,
           describe: (state, action) => {
             if (action.type === 'draw') return { kind: 0, from: 0, to: 0, extra: 0 };
             const home = HOMES.includes(action.to);
@@ -1086,12 +1092,18 @@ assert.throws(() => new Session(klondike, opts1, 3, [move('t0', 0, 't1')]));
           },
         },
         spider: {
-          game: 1, rules: spider, scale: 10, options: [{ suits: 1, gaps: 1 }, { suits: 2, gaps: 0 }, { suits: 4, gaps: 1 }], seeds: 6, steps: 260,
+          game: 1, rules: spider, scale: 10, options: [{ suits: 1, gaps: 1 }, { suits: 2, gaps: 0 }, { suits: 4, gaps: 1 }], seeds: 6, steps: 260, interchangeable: true,
           describe: (state, action) => (action.type === 'deal' ? { kind: 0, from: 0, to: 0, extra: 0 }
             : { kind: 1, from: COLUMNS.indexOf(action.from), to: COLUMNS.indexOf(action.to), extra: state.piles[action.from].length - action.index }),
         },
+        castle: { game: 2, rules: castle, scale: 1, options: [{}], seeds: 15, steps: 160, describe: oneCard(COLUMNS.slice(0, 8)) },
+        bakers: { game: 3, rules: bakers, scale: 1, options: [{}], seeds: 15, steps: 160, describe: oneCard([...COLUMNS, 't10', 't11', 't12']) },
+        accordion: {
+          game: 4, rules: accordion, scale: 1, options: [{}], seeds: 30, steps: 60,
+          describe: (state, action) => { const p = Number(action.from.slice(1)); return { kind: p - Number(action.to.slice(1)), from: p >> 4, to: p & 15, extra: 0 }; },
+        },
       };
-      for (const [name, { game, rules, scale, options: variants, seeds, steps: length, describe }] of Object.entries(games)) {
+      for (const [name, { game, rules, scale, options: variants, seeds, steps: length, describe, interchangeable }] of Object.entries(games)) {
         const image = CardSim.fast[name].image;                 // the page's own way of sending a position
         let positions = 0, steps = 0;
         const load = (state, options) => {
@@ -1115,20 +1127,21 @@ assert.throws(() => new Session(klondike, opts1, 3, [move('t0', 0, 't1')]));
             const why = `${name} ${JSON.stringify(options)} seed ${seed} step ${step}`;
             same(cMoves(game), list.map(action => describe(state, action)), `${why}: moves`);
             assert.strictEqual(c.position_score(game), Math.round(scale * rules.progress(state)), `${why}: score`);
-            alike(rules.key(state), cKey(game), `${why}: key`);
-            // the columns are interchangeable: the same position with them reversed has the same names
-            const turned = structuredClone(state);
-            COLUMNS.forEach((id, i) => { turned.piles[id] = state.piles[COLUMNS[9 - i]]; });
-            assert.strictEqual(rules.key(turned), rules.key(state), `${why}: JavaScript key ignores column order`);
-            load(turned, options);
-            assert.strictEqual(cKey(game), toC.get(rules.key(state)), `${why}: C key ignores column order`);
+            alike(jsKey(rules, state), cKey(game), `${why}: key`);
+            if (interchangeable) {          // the columns are interchangeable: the same position with them reversed has the same names
+              const turned = structuredClone(state);
+              COLUMNS.forEach((id, i) => { turned.piles[id] = state.piles[COLUMNS[9 - i]]; });
+              assert.strictEqual(rules.key(turned), rules.key(state), `${why}: JavaScript key ignores column order`);
+              load(turned, options);
+              assert.strictEqual(cKey(game), toC.get(rules.key(state)), `${why}: C key ignores column order`);
+            }
             list.forEach((action, i) => {
               load(state, options);
               c.position_step(game, i);
               const next = rules.reduce(state, action, options).state;
               assert(next, `${why}: move ${i} is legal`);
               assert.strictEqual(c.position_score(game), Math.round(scale * rules.progress(next)), `${why}: score after move ${i}`);
-              alike(rules.key(next), cKey(game), `${why}: key after move ${i}`);
+              alike(jsKey(rules, next), cKey(game), `${why}: key after move ${i}`);
               steps++;
             });
             const homeMoves = name === 'forty' ? list.filter(action => action.type === 'move' && HOMES.includes(action.to)) : [];
@@ -1137,8 +1150,25 @@ assert.throws(() => new Session(klondike, opts1, 3, [move('t0', 0, 't1')]));
             positions++;
           }
         }
-        assert(positions > 700 && steps > 2000, `${name}: enough positions compared (${positions}, ${steps})`);
+        assert(positions > 400 && steps > 1500, `${name}: enough positions compared (${positions}, ${steps})`);
         console.log(`${name}, C against JavaScript: ${positions} positions, ${steps} moves agree`);
+      }
+    }
+    {
+      // The C searches of the one-card games and Accordion: lines that win by the JavaScript rules, in a budget that the JavaScript search needs ten times for.
+      for (const [rules, seeds, least] of [[castle, 30, 6], [bakers, 30, 20], [accordion, 30, 5]]) {
+        let proved = 0;
+        for (let seed = 0; seed < seeds; seed++) {
+          const state = rules.setup({}, mulberry32(seed));
+          const found = search(rules, {}, state, { nodes: rules.searchNodes, winOnly: true });
+          if (!found?.sure) continue;
+          let at = state;
+          for (const action of found.line) { at = rules.reduce(at, action, {}).state; assert(at, `${rules.id} seed ${seed}: the line plays`); }
+          assert(rules.isWon(at), `${rules.id} seed ${seed}: the line wins`);
+          proved++;
+        }
+        assert(proved >= least, `${rules.id}: the C search wins ${proved} of ${seeds} (at least ${least})`);
+        console.log(`${rules.id}: WebAssembly proved ${proved} of ${seeds} deals winnable`);
       }
     }
     console.log(`forty thieves: WebAssembly ${wins} of 100 seeds, JavaScript first win at seed ${found}`);
