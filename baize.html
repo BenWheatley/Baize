@@ -220,9 +220,10 @@ select { appearance: none; -webkit-appearance: none; letter-spacing: 0.12em; tex
   -webkit-touch-callout: none;
 }
 .board { position: relative; }
-/* The keyboard cursor: a ring over the visible part of the card (or empty pile) that has focus. It sits above the cards so a fanned card's ring is never hidden by the next one. */
-.cursor { position: absolute; left: 0; top: 0; z-index: 150000; pointer-events: none; box-sizing: border-box; border: 3px solid var(--focus, #7fdcff); border-radius: calc(var(--cw) * 0.07);
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.75), 0 0 14px 3px var(--focus, #7fdcff); transition: transform 0.08s, width 0.08s, height 0.08s; }
+/* The keyboard cursor: a ring over the visible part of the card (or empty pile) that has focus. It sits above the cards so a fanned card's ring is never hidden by the next one.
+   It is white edged in black, square-cornered and still, so that it cannot be taken for the suggested move (a glowing, breathing cyan ring, and a dashed one for where it goes). */
+.cursor { position: absolute; left: 0; top: 0; z-index: 150000; pointer-events: none; box-sizing: border-box; border: 3px solid #fff; border-radius: 2px;
+  box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000; transition: transform 0.08s, width 0.08s, height 0.08s; }
 .card:focus, .slot:focus { outline: none; }
 @media (forced-colors: active) { .cursor { border-color: Highlight; box-shadow: none; } .card { outline: 1px solid CanvasText; } .slot { border-color: CanvasText; } }
 html[data-motion="reduced"] .cursor, html[data-motion="off"] .cursor { transition: none; }
@@ -3323,6 +3324,12 @@ const StandardDeck = (() => {
     }
   }
 
+  /** What the suggested move says about a card or an empty place, for the screen reader. */
+  function suggestionNote(id) {
+    const el = cardEls.get(id) ?? slotEls.get(id);
+    return el?.classList.contains('suggest') ? ', suggested move: pick this up' : el?.classList.contains('suggest-to') ? ', suggested move: put it here' : '';
+  }
+
   function syncSuggestion() {
     cardEls.forEach(el => el.classList.remove('suggest', 'suggest-to'));
     slotEls.forEach(el => el.classList.remove('suggest-to'));
@@ -3382,6 +3389,7 @@ const StandardDeck = (() => {
       none: 'No win found, and no move I can see gains anything. Undo, or start a new deal.',
     }[kind]);
     syncSuggestion();
+    syncLabels();
   }
 
   function resetBoard() {
@@ -4054,11 +4062,12 @@ const StandardDeck = (() => {
   function stopLabel(pile, index) {
     const entries = session.state.piles[pile];
     const name = pileName(pile);
-    if (!entries.length) return `${name}, empty`;
-    if (pile === 'stock') return `Stock, ${entries.length} ${entries.length === 1 ? 'card' : 'cards'}`;
+    if (!entries.length) return `${name}, empty${suggestionNote(pile)}`;
+    if (pile === 'stock') return `Stock, ${entries.length} ${entries.length === 1 ? 'card' : 'cards'}${suggestionNote(entries.at(-1).card.id)}`;
     const p = geometry.pos.get(entries[index].card.id);
     const what = p?.up ? game.deck.label(entries[index].card) : 'Face-down card';
-    return entries.length > 1 ? `${what}, ${name}, card ${index + 1} of ${entries.length}` : `${what}, ${name}`;
+    const base = entries.length > 1 ? `${what}, ${name}, card ${index + 1} of ${entries.length}` : `${what}, ${name}`;
+    return base + suggestionNote(entries[index].card.id);
   }
 
   const stopEl = (pile, index) => {

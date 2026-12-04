@@ -954,6 +954,8 @@ def check_hint(pg):
     pg.wait_for_selector('.card.suggest, .slot.suggest-to', timeout=20000)
     stacking = pg.evaluate("[...document.querySelectorAll('.card.suggest')].every(el => getComputedStyle(el).zIndex === el.style.zIndex)")
     assert stacking, 'a lit card keeps its place in the stack: the hint does not lift it above its neighbours'
+    said = pg.evaluate("[...document.querySelectorAll('.card.suggest, .card.suggest-to, .slot.suggest-to')].map(el => el.getAttribute('aria-label') || '')")
+    assert any('suggested move' in text for text in said), 'the screen reader is told which stops the suggested move is on: ' + repr(said)
     assert pg.evaluate("window.__workers") == 1, 'the first hint searches'
     pg.click('#hint-btn')
     pg.wait_for_timeout(300)
@@ -1333,6 +1335,8 @@ def check_keyboard_play(pg):
     pg.keyboard.press('ArrowRight')
     ring = pg.evaluate("(() => { const r = document.querySelector('.cursor'); return r && !r.hidden; })()")
     assert ring, 'the cursor ring shows while the keyboard is in use'
+    look = pg.evaluate("(() => { const s = getComputedStyle(document.querySelector('.cursor')); return { colour: s.borderTopColor, shadow: s.boxShadow }; })()")
+    assert look['colour'] == 'rgb(255, 255, 255)' and '127, 220, 255' not in look['shadow'], 'the cursor is not the hint\'s cyan: ' + repr(look)
     pg.mouse.click(900, 700)
     assert pg.evaluate("document.querySelector('.cursor').hidden"), 'and goes when the pointer is used'
 
