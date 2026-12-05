@@ -10,7 +10,7 @@ Kept in the repository so the list survives between sessions. Numbers follow the
 - 10. One flat menu (hamburger) holding the game picker, Rules, Statistics, options, Restart and appearance
 - 11. Styles: Steampunk, Cyberpunk, Sci-fi, Retro (the Style setting)
 - 6. Accessibility: keyboard play, screen-reader labels and announcements, inert modals, high-contrast faces (our own jumbo deck), prefers-contrast
-- 3. Drag and tap polish: a card let go near its foundation goes home; the Safe cards setting plays safe cards home for Klondike and FreeCell
+- 3. Drag and tap polish: a card let go near its foundation goes home; the Safe cards setting plays safe cards home for Klondike, FreeCell, Yukon, Baker's Dozen and Beleaguered Castle
 - 5. Cleanup: shared engine helpers and `defineRules` (backed by `test/golden.test.js`), unused CSS removed, one tap helper in the browser tests; the card art has nothing unused
 - 12. Solvers for every game that can have one: Forty Thieves, Yukon, and Spider with one, two and four suits (`docs/spider-four-suits.md`); Klondike, FreeCell, Golf, Pyramid and TriPeaks already had them
 
@@ -20,8 +20,6 @@ Kept in the repository so the list survives between sessions. Numbers follow the
 - 8. More games: none planned (not Clock: it has no decisions); Hanabi (multiplayer, hidden information) much later
 
 ## Follow-ups
-- Safe cards for Yukon too (the rule is the same); a drop near a foundation for Golf-style games does not apply
-- Safe cards for Baker's Dozen and Beleaguered Castle: their columns build on any suit, so a card is safe once the cards of the next rank down in every suit are home, not by Klondike's colour rule
 - A card-size setting (Small, Normal, Large): the page does not allow pinch zoom, and Baker's Dozen (13 columns), Beleaguered Castle and Scorpion are tight on a phone
 - A keyboard shortcut for the menu
 - Accessibility: a screen-reader pass with real VoiceOver/NVDA

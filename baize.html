@@ -1031,19 +1031,23 @@ const CardSim = (() => {
     return index === state.piles[pileId].length - 1 ? homeMove(rules, state, pileId, homes) : null;
   }
 
+  /** Which suits can have a card one rank down built on a card of `suit`: the other colour (Klondike's rule) or any (Baker's Dozen). */
+  const oppositeColour = (suit, base) => isRed(suit) !== isRed(base);
+  const anySuit = () => true;
+
   /** Can this card go home without ever being needed on the tableau? Aces and twos always can; any other card once
-      both cards of the opposite colour one rank down are home, since only those could have been built on it. */
-  function isSafeHome(state, card, homes = FOUNDATIONS) {
+      every card one rank down that could have been built on it (`builds`) is home. */
+  function isSafeHome(state, card, homes = FOUNDATIONS, builds = oppositeColour) {
     if (card.rank <= 2) return true;
     const reached = suit => Math.max(0, ...homes.map(id => top(state.piles[id])).filter(entry => entry?.card.suit === suit).map(entry => entry.card.rank));
-    return SUITS.filter(suit => isRed(suit) !== isRed(card.suit)).every(suit => reached(suit) >= card.rank - 1);
+    return SUITS.filter(suit => builds(suit, card.suit)).every(suit => reached(suit) >= card.rank - 1);
   }
 
-  /** The first card of the given piles that can go home: what Auto-finish plays. With `safeOnly`, only a safe one. */
-  function firstHomeMove(rules, state, from, homes = FOUNDATIONS, safeOnly = false) {
+  /** The first card of the given piles that can go home: what Auto-finish plays. With `safeOnly`, only a safe one (see `isSafeHome`). */
+  function firstHomeMove(rules, state, from, homes = FOUNDATIONS, safeOnly = false, builds = oppositeColour) {
     for (const id of from) {
       const action = homeMove(rules, state, id, homes);
-      if (action && (!safeOnly || isSafeHome(state, top(state.piles[id]).card, homes))) return action;
+      if (action && (!safeOnly || isSafeHome(state, top(state.piles[id]).card, homes, builds))) return action;
     }
     return null;
   }
@@ -2127,6 +2131,8 @@ const CardSim = (() => {
     onActivate: (state, pileId, index) => sendHome(yukon, state, pileId, index),
     homeAction: (state, pileId, index) => sendHome(yukon, state, pileId, index),
 
+    safeAction: state => firstHomeMove(yukon, state, TABLEAU, FOUNDATIONS, true),
+
     /** Offered once every column is a run: from there the game is won. */
     autoAction(state) {
       return TABLEAU.every(id => isRun(state.piles[id])) ? firstHomeMove(yukon, state, TABLEAU) : null;
@@ -2532,6 +2538,8 @@ const CardSim = (() => {
     onActivate: (state, pileId, index) => sendHome(bakers, state, pileId, index),
     homeAction: (state, pileId, index) => sendHome(bakers, state, pileId, index),
 
+    safeAction: state => firstHomeMove(bakers, state, DOZEN, FOUNDATIONS, true, anySuit),
+
     /** Offered once every column runs strictly downward: the lowest card left is always playable. */
     autoAction: state => (runDownward(state.piles, DOZEN) ? firstHomeMove(bakers, state, DOZEN) : null),
 
@@ -2584,6 +2592,8 @@ const CardSim = (() => {
 
     onActivate: (state, pileId, index) => sendHome(castle, state, pileId, index),
     homeAction: (state, pileId, index) => sendHome(castle, state, pileId, index),
+
+    safeAction: state => firstHomeMove(castle, state, CASTLE, FOUNDATIONS, true, anySuit),
 
     /** Offered once every column runs strictly downward: the lowest card left is always playable. */
     autoAction: state => (runDownward(state.piles, CASTLE) ? firstHomeMove(castle, state, CASTLE) : null),

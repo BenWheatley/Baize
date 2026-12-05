@@ -1412,6 +1412,16 @@ assert.throws(() => new Session(klondike, opts1, 3, [move('t0', 0, 't1')]));
   w.piles.t1 = [card('hearts', 3), card('clubs', 8)];
   assert.strictEqual(yukon.autoAction(w), null, 'not while a column is out of order');
 
+  // safe cards follow Klondike's rule: a black three waits for the red twos only
+  const ys = blank();
+  ys.piles.t0 = [card('clubs', 3)];
+  ys.piles.f0 = [card('clubs', 1), card('clubs', 2)];
+  ys.piles.f1 = [card('hearts', 1), card('hearts', 2)];
+  ys.piles.f2 = [card('diamonds', 1)];
+  assert.strictEqual(yukon.safeAction(ys), null, 'a black three could still take the red two of diamonds');
+  ys.piles.f2.push(card('diamonds', 2));
+  same(yukon.safeAction(ys), mv('t0', 0, 'f0'), 'once both red twos are home it is safe');
+
   // random playouts keep every invariant, and undo and replay agree
   let moves = 0;
   for (let seed = 1; seed <= 40; seed++) {
@@ -1778,6 +1788,13 @@ assert.throws(() => new Session(klondike, opts1, 3, [move('t0', 0, 't1')]));
   assert(bakers.autoAction(ordered), 'offered when every column runs downward');
   assert.strictEqual(bakers.autoAction(make({ t0: [c('spades', 3), c('hearts', 5)] })), null, 'not while a column has a small card under a big one');
 
+  // safe cards: the same suit does not matter, so a three waits for the twos of all four suits
+  const bSafe = make({ t0: [c('clubs', 3)], f0: [c('clubs', 1), c('clubs', 2)], f1: [c('hearts', 1), c('hearts', 2)], f2: [c('diamonds', 1), c('diamonds', 2)] });
+  assert.strictEqual(bakers.safeAction(bSafe), null, 'a black three could still take the two of spades');
+  bSafe.piles.f3 = [c('spades', 1), c('spades', 2)];
+  same(bakers.safeAction(bSafe), { type: 'move', from: 't0', index: 0, to: 'f0' }, 'with every two home it is safe');
+  assert.strictEqual(bakers.safeAction(make({ t0: [c('spades', 9), c('hearts', 1)], t1: [c('hearts', 5)] })).from, 't0', 'an ace is safe');
+
   // random playouts: cards are kept, replays match, undo restores, and moves() lists every legal move
   let count = 0, wins = 0;
   for (let seed = 1; seed <= 30; seed++) {
@@ -1921,6 +1938,13 @@ assert.throws(() => new Session(klondike, opts1, 3, [move('t0', 0, 't1')]));
   assert(castle.isWon(make(Object.fromEntries(FOUND.map(id => [id, Array.from({ length: 13 }, (_, i) => c('spades', i + 1))])))) && !castle.isWon(deal));
   assert(castle.autoAction(make({ t0: [c('spades', 13), c('hearts', 2)], f1: [c('hearts', 1)] })), 'offered when every column runs downward');
   assert.strictEqual(castle.autoAction(make({ t0: [c('spades', 3), c('hearts', 5)] })), null);
+
+  // safe cards: the same suit does not matter, so a three waits for the twos of all four suits
+  const kSafe = make({ t0: [c('clubs', 3)], f0: [c('clubs', 1), c('clubs', 2)], f1: [c('hearts', 1), c('hearts', 2)], f2: [c('diamonds', 1), c('diamonds', 2)] });
+  assert.strictEqual(castle.safeAction(kSafe), null, 'a black three could still take the two of spades');
+  kSafe.piles.f3 = [c('spades', 1), c('spades', 2)];
+  same(castle.safeAction(kSafe), { type: 'move', from: 't0', index: 0, to: 'f0' }, 'with every two home it is safe');
+  assert.strictEqual(castle.safeAction(make({ t0: [c('spades', 9), c('hearts', 1)], t1: [c('hearts', 5)] })).from, 't0', 'an ace is safe');
 
   // moves() lists every legal move (a card goes to the first foundation or the first empty column that takes it)
   let count = 0, wins = 0;

@@ -1554,6 +1554,11 @@ def check_safe_cards_play_themselves(pg):
     pg.keyboard.press('Control+z')
     pg.wait_for_timeout(300)
     assert 'Moves 0' in status(pg), f'Undo takes the whole run back: {status(pg)}'
+    for name in ('yukon', 'bakers', 'castle'):
+        open_game(pg, name)
+        open_settings(pg)
+        assert pg.locator('#settings [data-setting-group="autoplay"]').count() == 1, f'{name} offers Safe cards'
+        pg.keyboard.press('Escape')
     open_game(pg, 'spider')
     open_settings(pg)
     assert pg.locator('#settings [data-setting-group="autoplay"]').count() == 0, 'a game without safe cards does not show the setting'
