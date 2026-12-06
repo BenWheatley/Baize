@@ -21,7 +21,6 @@ Kept in the repository so the list survives between sessions. Numbers follow the
 
 ## Follow-ups
 - A card-size setting (Small, Normal, Large): the page does not allow pinch zoom, and Baker's Dozen (13 columns), Beleaguered Castle and Scorpion are tight on a phone
-- A keyboard shortcut for the menu
 - Accessibility: a screen-reader pass with real VoiceOver/NVDA
 
 ## Conventions for new games

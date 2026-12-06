@@ -1534,6 +1534,66 @@ def check_drop_near_foundation_goes_home(pg):
     assert 'Moves 0' in status(pg), status(pg)
 
 
+def check_menu_key_message_size_and_fullscreen(pg):
+    start(pg, 'klondike')
+    pg.keyboard.press('m')
+    assert pg.locator('#settings').is_visible(), 'M opens the menu'
+    pg.keyboard.press('m')
+    assert pg.locator('#settings').is_hidden(), 'and closes it again'
+    pg.keyboard.press('m')
+    pg.keyboard.press('Escape')
+    assert pg.locator('#settings').is_hidden(), 'Escape closes it too'
+    pg.keyboard.press('h')
+    pg.wait_for_selector('#toast:not([hidden])', timeout=30000)
+    pg.keyboard.press('Escape')
+    assert pg.locator('#toast').is_hidden(), 'Escape dismisses a message'
+
+    # the message keeps to a comfortable width, and to a 16px margin on a small screen
+    pg.keyboard.press('h')
+    pg.wait_for_selector('#toast:not([hidden])', timeout=30000)
+    box = pg.locator('#toast').bounding_box()
+    assert box['width'] <= 520, box
+    pg.set_viewport_size({'width': 360, 'height': 700})
+    pg.wait_for_timeout(300)
+    box = pg.locator('#toast').bounding_box()
+    assert box['x'] >= 15 and box['x'] + box['width'] <= 345 and box['width'] > 250, f'small screen: {box}'
+    pg.set_viewport_size({'width': 1000, 'height': 900})
+
+    # bad news carries an icon in every style; Retro shows the red cross, Sci-fi a Red alert label
+    for theme, icon in (('steampunk', 'alert'), ('cyberpunk', 'alert'), ('scifi', 'alert'), ('retro', 'error')):
+        open_settings(pg)
+        pg.click(f'#settings button[data-setting="theme"][data-value="{theme}"]')
+        pg.keyboard.press('Escape')
+        pg.evaluate("document.getElementById('toast').classList.add('failed')")
+        shown = pg.evaluate("[...document.querySelectorAll('#toast .toast-icon')].filter(el => getComputedStyle(el).display !== 'none').map(el => el.classList.contains('alert') ? 'alert' : 'error')")
+        assert shown == [icon], f'{theme}: {shown}'
+        label = pg.evaluate("getComputedStyle(document.getElementById('toast'), '::before').content")
+        assert ('Red alert' in label) == (theme == 'scifi'), f'{theme}: {label}'
+    open_settings(pg)
+    pg.click('#settings button[data-setting="theme"][data-value="steampunk"]')
+
+    pg.evaluate("document.getElementById('toast').hidden = true")
+    # full screen is offered on a desktop browser
+    assert pg.locator('#settings button[data-fullscreen]').count() == 2, 'Window and Full screen'
+    pg.click('#settings button[data-fullscreen="full"]')
+    pg.wait_for_timeout(500)
+    assert pg.evaluate("Boolean(document.fullscreenElement)"), 'the button enters full screen'
+    assert pg.locator('#settings').is_hidden(), 'the menu closes with the change, as the browser takes its popover away'
+    pg.keyboard.press('m')
+    assert pg.locator('#settings').is_visible() and pg.locator('#settings button[data-fullscreen="full"]').get_attribute('aria-pressed') == 'true', 'M still opens it, showing where things stand'
+    pg.click('#settings button[data-fullscreen="window"]')
+    pg.wait_for_timeout(500)
+    assert not pg.evaluate("Boolean(document.fullscreenElement)"), 'and the other leaves it'
+    pg.keyboard.press('Escape')
+    touch = pg.context.browser.new_context(viewport={'width': 800, 'height': 600}, has_touch=True, is_mobile=True)
+    tp = touch.new_page()
+    tp.goto(pg.url)
+    tp.wait_for_timeout(1500)
+    tp.click('#settings-btn')
+    assert tp.locator('#settings button[data-fullscreen]').count() == 0, 'no full screen button on a touch screen'
+    touch.close()
+
+
 def check_safe_cards_play_themselves(pg):
     start(pg, 'freecell')
     open_settings(pg)
@@ -1684,7 +1744,7 @@ def check_win_panel_is_on_top(pg):
 
 
 CHECKS = [check_menu_and_saves, check_shift_highlight, check_rank_keys, check_toggle_persists,
-          check_golf_tap_and_undo, check_tap_moves_are_animated, check_animation_survives_a_small_resize, check_diagnostics_panel, check_tap_moves_are_animated_even_with_reduced_motion, check_freecell_drag_and_double_tap, check_rules_card, check_pyramid, check_pyramid_stacking, check_stacking_every_game, check_spider, check_forty_thieves, check_yukon, check_tripeaks, check_accordion, check_canfield, check_bakers, check_scorpion, check_castle, check_redeal_order, check_winnable_deals, check_responsive, check_search_can_be_cancelled, check_page_cannot_zoom, check_statistics, check_settings, check_restart_lives_in_settings, check_panels_are_exclusive, check_cleared_is_the_statistics_panel, check_panels_look_alike, check_styles, check_high_contrast_faces, check_keyboard_play, check_screen_reader_semantics, check_more_contrast_asked_for, check_titles_stay_put, check_scrollbars_sit_at_the_panel_edge, check_retro_widgets_share_one_size, check_modals_cover_the_window, check_popups_fit_the_window, check_drop_near_foundation_goes_home, check_safe_cards_play_themselves, check_forty_winnable_is_quick, check_deal_label_is_the_truth, check_saved_deal_without_a_record_is_checked, check_first_deal_honours_winnable, check_header_layout, check_deals_default_to_winnable, check_buttons_lose_their_words_when_narrow, check_hover_never_hides_a_button, check_hint_dialogue_is_not_a_flash, check_hint_uses_what_the_winnable_search_found, check_animation_setting_overrides_the_device, check_hint, check_rules_text_stays_inside_the_frame, check_selected_and_highlighted_combine, check_winnable_preference_is_shared, check_game_menu_gives_up_focus, check_win_panel_is_on_top]
+          check_golf_tap_and_undo, check_tap_moves_are_animated, check_animation_survives_a_small_resize, check_diagnostics_panel, check_tap_moves_are_animated_even_with_reduced_motion, check_freecell_drag_and_double_tap, check_rules_card, check_pyramid, check_pyramid_stacking, check_stacking_every_game, check_spider, check_forty_thieves, check_yukon, check_tripeaks, check_accordion, check_canfield, check_bakers, check_scorpion, check_castle, check_redeal_order, check_winnable_deals, check_responsive, check_search_can_be_cancelled, check_page_cannot_zoom, check_statistics, check_settings, check_restart_lives_in_settings, check_panels_are_exclusive, check_cleared_is_the_statistics_panel, check_panels_look_alike, check_styles, check_high_contrast_faces, check_keyboard_play, check_screen_reader_semantics, check_more_contrast_asked_for, check_titles_stay_put, check_scrollbars_sit_at_the_panel_edge, check_retro_widgets_share_one_size, check_modals_cover_the_window, check_popups_fit_the_window, check_drop_near_foundation_goes_home, check_safe_cards_play_themselves, check_menu_key_message_size_and_fullscreen, check_forty_winnable_is_quick, check_deal_label_is_the_truth, check_saved_deal_without_a_record_is_checked, check_first_deal_honours_winnable, check_header_layout, check_deals_default_to_winnable, check_buttons_lose_their_words_when_narrow, check_hover_never_hides_a_button, check_hint_dialogue_is_not_a_flash, check_hint_uses_what_the_winnable_search_found, check_animation_setting_overrides_the_device, check_hint, check_rules_text_stays_inside_the_frame, check_selected_and_highlighted_combine, check_winnable_preference_is_shared, check_game_menu_gives_up_focus, check_win_panel_is_on_top]
 
 if sys.argv[1:]:                       # run only the checks named on the command line
     CHECKS = [c for c in CHECKS if c.__name__ in sys.argv[1:]]
