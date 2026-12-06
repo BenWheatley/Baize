@@ -327,6 +327,10 @@ html[data-motion="reduced"] .cursor, html[data-motion="off"] .cursor { transitio
 .stats-table th { padding: 2px 8px 5px; font: 600 10.5px var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; text-align: right; border-bottom: 1px solid rgba(74, 18, 32, 0.45); }
 .stats-table td { padding: 3px 8px; text-align: right; }
 .stats-table th:first-child, .stats-table td:first-child { text-align: left; }
+.stats-table button.sort { all: unset; box-sizing: border-box; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit; }
+.stats-table button.sort:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.stats-table th[aria-sort] button.sort::after { content: " ▲"; font-size: 0.8em; }
+.stats-table th[aria-sort="descending"] button.sort::after { content: " ▼"; }
 .stats-table th[scope="row"] { font: inherit; letter-spacing: 0; text-transform: none; border: 0; padding: 3px 8px; text-align: left; }
 .stats-table tr.current th[scope="row"] { font-weight: 700; }
 .stats-table tr.current td { font-weight: 700; }
@@ -684,6 +688,8 @@ html[data-theme="retro"] .title-bar-controls button { width: 16px; height: 14px;
 html[data-theme="retro"] .title-bar-controls button .icon { display: none; }   /* 98.css draws the × */
 html[data-theme="retro"] .panel-heading { letter-spacing: 0; text-transform: none; font-size: 13px; }
 html[data-theme="retro"] .stats-table th { letter-spacing: 0; text-transform: none; }
+html[data-theme="retro"] .stats-table th button.sort { width: 100%; min-width: 0; padding: 2px 4px; }
+@media (max-width: 420px) { html[data-theme="retro"] .stats-table th { padding-inline: 1px; } html[data-theme="retro"] .stats-table th button.sort { padding: 2px 0; } }
 /* The busy dialog's wait is a 98.css progress bar that fills block by block, over and over (14 blocks fit the width). */
 html[data-theme="retro"] #busy .window { display: flex; flex-direction: column; }
 html[data-theme="retro"] #busy .title-bar { order: -2; }
@@ -744,7 +750,7 @@ html[data-theme="retro"] .rules kbd { background: var(--surface); border: 0; bor
         <li>Double-tap a card to send it home where the game allows.</li>
         <li>Press <kbd>H</kbd>, or press the Hint button, to light a move. It looks for a way to win from the position, using the cards you cannot see, and says whether it found one.</li>
         <li><kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Z</kbd> undoes the last move.</li>
-        <li>Keyboard: <kbd>Tab</kbd> into the table, then the arrow keys move between piles and cards, <kbd>Enter</kbd> or <kbd>Space</kbd> picks a card up and puts it down, <kbd>F</kbd> sends a card home, <kbd>Esc</kbd> puts it back, <kbd>H</kbd> gives a hint, <kbd>M</kbd> opens and closes the menu, and <kbd>Esc</kbd> closes any window or message. Moves are announced to screen readers.</li>
+        <li>Keyboard: <kbd>Tab</kbd> into the table, then the arrow keys move between piles and cards, <kbd>Enter</kbd> or <kbd>Space</kbd> picks a card up and puts it down, <kbd>F</kbd> sends a card home, <kbd>Esc</kbd> puts it back, <kbd>H</kbd> gives a hint, <kbd>M</kbd> opens and closes the menu, <kbd>V</kbd> toggles full screen (desktop browsers), and <kbd>Esc</kbd> closes any window or message. Moves are announced to screen readers.</li>
       </ul>
       <p class="credit">Card faces are Adrian Kennard’s public-domain (CC0) deck from <a href="https://www.me.uk/cards/">me.uk/cards</a>. The card back is drawn for this page, also CC0.</p>
       </div>
@@ -766,7 +772,7 @@ html[data-theme="retro"] .rules kbd { background: var(--surface); border: 0; bor
   </div>
 
   <p id="status" class="status-bar"></p>
-  <p id="kbd-help" class="sr-only">Keyboard play: the arrow keys move between piles and cards, Enter or Space picks up a card or puts it down, F sends a card home, Escape drops the card you picked up and closes any window or message, H gives a hint, M opens and closes the menu, and Control or Command with Z undoes.</p>
+  <p id="kbd-help" class="sr-only">Keyboard play: the arrow keys move between piles and cards, Enter or Space picks up a card or puts it down, F sends a card home, Escape drops the card you picked up and closes any window or message, H gives a hint, M opens and closes the menu, V toggles full screen on a desktop browser, and Control or Command with Z undoes.</p>
   <div id="announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <div class="rail">
@@ -3466,24 +3472,50 @@ const StandardDeck = (() => {
   }
 
   /** The record of every game. After a win it opens as the Cleared panel: the same table, with this result above it. */
-  function showStats({ won = false } = {}) {
+  /** The columns of the table: what each sorts by (null when nothing was played, which always sorts last), and which way a first click goes. */
+  const STATS_COLUMNS = [
+    { title: 'Game', value: ({ g }) => g.rules.name, first: 'ascending' },
+    { title: 'Played', value: ({ r, none }) => (none ? null : r.played), first: 'descending' },
+    { title: 'Won', value: ({ r, none }) => (none ? null : r.won), first: 'descending' },
+    { title: 'Win', value: ({ r, none }) => (none ? null : r.won / r.played), first: 'descending' },
+    { title: 'Best', value: ({ r }) => r?.best ?? null, first: 'ascending' },
+    { title: 'Streak', value: ({ r, none }) => (none ? null : r.streak), first: 'descending' },
+  ];
+  let statsSort = { column: 0, direction: 'ascending' };       // by game name until a heading is pressed
+
+  function fillStatsTable() {
     const stats = readStats();
-    const cell = (value, tag = 'td') => h(tag, {}, String(value));
-    const rows = GAMES.map(g => {
-      const r = stats[g.rules.id];
-      const none = !r || !r.played;
-      return h('tr', { class: g === game ? 'current' : '' },
-        h('th', { scope: 'row', class: 'game-cell' }, g.rules.name),
-        cell(none ? '–' : r.played),
-        cell(none ? '–' : r.won),
-        cell(none ? '–' : `${Math.round((100 * r.won) / r.played)}%`),
-        cell(r?.best ?? '–'),
-        cell(none ? '–' : `${r.streak} (${r.bestStreak})`));
+    const cell = value => h('td', {}, String(value));
+    const entries = GAMES.map(g => ({ g, r: stats[g.rules.id], none: !stats[g.rules.id]?.played }));
+    const { value } = STATS_COLUMNS[statsSort.column];
+    const sign = statsSort.direction === 'ascending' ? 1 : -1;
+    const order = (a, b) => {
+      const [x, y] = [value(a), value(b)];
+      if (x === y || (x === null) !== (y === null)) return (x === null) - (y === null) || a.g.rules.name.localeCompare(b.g.rules.name);
+      return sign * (typeof x === 'string' ? x.localeCompare(y) : x - y);
+    };
+    const rows = entries.sort(order).map(({ g, r, none }) => h('tr', { class: g === game ? 'current' : '' },
+      h('th', { scope: 'row', class: 'game-cell' }, g.rules.name),
+      cell(none ? '–' : r.played),
+      cell(none ? '–' : r.won),
+      cell(none ? '–' : `${Math.round((100 * r.won) / r.played)}%`),
+      cell(r?.best ?? '–'),
+      cell(none ? '–' : `${r.streak} (${r.bestStreak})`)));
+    const headings = STATS_COLUMNS.map(({ title, first }, column) => {
+      const sorted = column === statsSort.column;
+      const button = h('button', { type: 'button', class: 'sort', title: `Sort by ${title.toLowerCase()}` }, title);
+      button.addEventListener('click', () => {
+        statsSort = { column, direction: sorted ? (statsSort.direction === 'ascending' ? 'descending' : 'ascending') : first };
+        fillStatsTable();
+        els.statsTable.querySelectorAll('th button.sort')[column].focus();
+      });
+      return h('th', { scope: 'col', ...(sorted ? { 'aria-sort': statsSort.direction } : {}) }, button);
     });
-    els.statsTable.replaceChildren(
-      h('caption', { class: 'sr-only' }, 'Results for each game'),
-      h('tr', {}, ...['Game', 'Played', 'Won', 'Win', 'Best', 'Streak'].map(title => h('th', { scope: 'col' }, title))),
-      ...rows);
+    els.statsTable.replaceChildren(h('caption', { class: 'sr-only' }, 'Results for each game'), h('tr', {}, ...headings), ...rows);
+  }
+
+  function showStats({ won = false } = {}) {
+    fillStatsTable();
     els.statsReset.textContent = 'Reset';
     els.stats.dataset.mode = won ? 'won' : 'stats';
     $('stats-title').textContent = won ? 'Cleared' : 'Statistics';
@@ -3535,11 +3567,13 @@ const StandardDeck = (() => {
   }
 
   /** Full screen needs the browser to offer it and a mouse or trackpad; on a phone or tablet the page is already as big as it gets. */
+  const fullscreenOffered = () => document.fullscreenEnabled && matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const setFullscreen = full => (full ? document.documentElement.requestFullscreen?.() : document.fullscreenElement && document.exitFullscreen())?.catch?.(() => {});
   function fullscreenRows() {
-    if (!document.fullscreenEnabled || !matchMedia('(hover: hover) and (pointer: fine)').matches) return [];
+    if (!fullscreenOffered()) return [];
     const buttons = [['window', 'Window', false], ['full', 'Full screen', true]].map(([value, label, full]) => {
-      const button = h('button', { type: 'button', title: label, 'data-fullscreen': value, 'aria-pressed': String(Boolean(document.fullscreenElement) === full) }, h('span', { class: 'label' }, label));
-      button.addEventListener('click', () => (full ? document.documentElement.requestFullscreen?.() : document.fullscreenElement && document.exitFullscreen())?.catch?.(() => {}));
+      const button = h('button', { type: 'button', title: full ? `${label} (V)` : label, ...(full ? { 'aria-keyshortcuts': 'V' } : {}), 'data-fullscreen': value, 'aria-pressed': String(Boolean(document.fullscreenElement) === full) }, h('span', { class: 'label' }, label));
+      button.addEventListener('click', () => setFullscreen(full));
       return button;
     });
     return [h('div', { class: 'seg', role: 'group', 'aria-label': 'Display', 'data-setting-group': 'fullscreen' }, h('span', { class: 'seg-label' }, 'Display'), h('div', { class: 'seg-buttons' }, ...buttons))];
@@ -4413,6 +4447,7 @@ const StandardDeck = (() => {
     }
     if (e.key === 'Escape' && !els.toast.hidden) hideToast();
     if (e.key.toLowerCase() === 'm' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('select, input, textarea') && els.busy.hidden) togglePanel('settings');
+    if (e.key.toLowerCase() === 'v' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.('select, input, textarea') && els.busy.hidden && fullscreenOffered()) setFullscreen(!document.fullscreenElement);
     if (e.key === 'Shift') setShift(true);
     const typing = e.target.closest?.('select, input, textarea') || !els.rules.hidden || !els.busy.hidden || !els.stats.hidden;
     const rank = e.ctrlKey || e.metaKey || e.altKey || typing ? null : rankOfKey(e);

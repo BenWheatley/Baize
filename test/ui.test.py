@@ -884,6 +884,21 @@ def stats_rows(pg):
     return {r[0]: r[1:] for r in rows}
 
 
+def check_statistics_sort(pg):
+    names = lambda: pg.evaluate("[...document.querySelectorAll('#stats-table th[scope=row]')].map(c => c.textContent)")
+    via_menu(pg, '#stats-btn')
+    assert names() == sorted(names()), 'the games are in alphabetical order to begin with'
+    assert pg.locator('#stats-table th[aria-sort="ascending"]').inner_text().lower().startswith('game')
+    pg.click('#stats-table th button.sort >> text=Game')
+    assert names() == sorted(names(), reverse=True), 'a second click on Game reverses it'
+    pg.click('#stats-table th button.sort >> text=Played')
+    assert pg.locator('#stats-table th[aria-sort="descending"]').inner_text().lower().startswith('played')
+    assert pg.evaluate("document.activeElement.textContent") == 'Played', 'the heading keeps the focus'
+    pg.click('#stats-table th button.sort >> text=Best')
+    assert names() == sorted(names()), 'with nothing played every game ties, so it falls back to the names'
+    pg.keyboard.press('Escape')
+
+
 def check_statistics(pg):
     assert stats_rows(pg)['Golf'] == ['–'] * 5, 'nothing played yet'
     pg.keyboard.press('Escape')
@@ -1585,6 +1600,12 @@ def check_menu_key_message_size_and_fullscreen(pg):
     pg.wait_for_timeout(500)
     assert not pg.evaluate("Boolean(document.fullscreenElement)"), 'and the other leaves it'
     pg.keyboard.press('Escape')
+    pg.keyboard.press('v')
+    pg.wait_for_timeout(500)
+    assert pg.evaluate("Boolean(document.fullscreenElement)"), 'V enters full screen'
+    pg.keyboard.press('v')
+    pg.wait_for_timeout(500)
+    assert not pg.evaluate("Boolean(document.fullscreenElement)"), 'and leaves it'
     touch = pg.context.browser.new_context(viewport={'width': 800, 'height': 600}, has_touch=True, is_mobile=True)
     tp = touch.new_page()
     tp.goto(pg.url)
@@ -1744,7 +1765,7 @@ def check_win_panel_is_on_top(pg):
 
 
 CHECKS = [check_menu_and_saves, check_shift_highlight, check_rank_keys, check_toggle_persists,
-          check_golf_tap_and_undo, check_tap_moves_are_animated, check_animation_survives_a_small_resize, check_diagnostics_panel, check_tap_moves_are_animated_even_with_reduced_motion, check_freecell_drag_and_double_tap, check_rules_card, check_pyramid, check_pyramid_stacking, check_stacking_every_game, check_spider, check_forty_thieves, check_yukon, check_tripeaks, check_accordion, check_canfield, check_bakers, check_scorpion, check_castle, check_redeal_order, check_winnable_deals, check_responsive, check_search_can_be_cancelled, check_page_cannot_zoom, check_statistics, check_settings, check_restart_lives_in_settings, check_panels_are_exclusive, check_cleared_is_the_statistics_panel, check_panels_look_alike, check_styles, check_high_contrast_faces, check_keyboard_play, check_screen_reader_semantics, check_more_contrast_asked_for, check_titles_stay_put, check_scrollbars_sit_at_the_panel_edge, check_retro_widgets_share_one_size, check_modals_cover_the_window, check_popups_fit_the_window, check_drop_near_foundation_goes_home, check_safe_cards_play_themselves, check_menu_key_message_size_and_fullscreen, check_forty_winnable_is_quick, check_deal_label_is_the_truth, check_saved_deal_without_a_record_is_checked, check_first_deal_honours_winnable, check_header_layout, check_deals_default_to_winnable, check_buttons_lose_their_words_when_narrow, check_hover_never_hides_a_button, check_hint_dialogue_is_not_a_flash, check_hint_uses_what_the_winnable_search_found, check_animation_setting_overrides_the_device, check_hint, check_rules_text_stays_inside_the_frame, check_selected_and_highlighted_combine, check_winnable_preference_is_shared, check_game_menu_gives_up_focus, check_win_panel_is_on_top]
+          check_golf_tap_and_undo, check_tap_moves_are_animated, check_animation_survives_a_small_resize, check_diagnostics_panel, check_tap_moves_are_animated_even_with_reduced_motion, check_freecell_drag_and_double_tap, check_rules_card, check_pyramid, check_pyramid_stacking, check_stacking_every_game, check_spider, check_forty_thieves, check_yukon, check_tripeaks, check_accordion, check_canfield, check_bakers, check_scorpion, check_castle, check_redeal_order, check_winnable_deals, check_responsive, check_search_can_be_cancelled, check_page_cannot_zoom, check_statistics, check_statistics_sort, check_settings, check_restart_lives_in_settings, check_panels_are_exclusive, check_cleared_is_the_statistics_panel, check_panels_look_alike, check_styles, check_high_contrast_faces, check_keyboard_play, check_screen_reader_semantics, check_more_contrast_asked_for, check_titles_stay_put, check_scrollbars_sit_at_the_panel_edge, check_retro_widgets_share_one_size, check_modals_cover_the_window, check_popups_fit_the_window, check_drop_near_foundation_goes_home, check_safe_cards_play_themselves, check_menu_key_message_size_and_fullscreen, check_forty_winnable_is_quick, check_deal_label_is_the_truth, check_saved_deal_without_a_record_is_checked, check_first_deal_honours_winnable, check_header_layout, check_deals_default_to_winnable, check_buttons_lose_their_words_when_narrow, check_hover_never_hides_a_button, check_hint_dialogue_is_not_a_flash, check_hint_uses_what_the_winnable_search_found, check_animation_setting_overrides_the_device, check_hint, check_rules_text_stays_inside_the_frame, check_selected_and_highlighted_combine, check_winnable_preference_is_shared, check_game_menu_gives_up_focus, check_win_panel_is_on_top]
 
 if sys.argv[1:]:                       # run only the checks named on the command line
     CHECKS = [c for c in CHECKS if c.__name__ in sys.argv[1:]]
